@@ -2,7 +2,7 @@
 
 What changed in each release, and why. Newest first.
 
-## 0.2.1 (unreleased): works with vsl-core 0.5
+## 0.2.1 (2026-12-13, tag `v0.2.1`): works with vsl-core 0.5
 
 **Before:** vsl-langgraph required vsl-core `>=0.4,<0.5`, so it could not be installed next to
 vsl-core 0.5.0.
