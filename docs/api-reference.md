@@ -1,9 +1,15 @@
 # API reference
 
-Everything `vsl-langgraph` exports, from `src/vsl_langgraph/`. Three functions/classes total — this is meant to be scannable in one pass, because that's genuinely everything this package's own code surface is. Constructs it doesn't touch at all (`VerbaLedger`, `Cluster`, `TerminalState`, and the rest of `vsl-core`) are documented in [concepts.md](concepts.md)'s scope table and [beyond-the-gate.md](beyond-the-gate.md), not here.
+Everything `vsl-langgraph` exports, from `src/vsl_langgraph/`. Five public names — this is meant to be scannable in one pass, because that's genuinely everything this package's own code surface is. Constructs it doesn't touch at all (`VerbaLedger`, `Cluster`, `TerminalState`, and the rest of `vsl-core`) are documented in [concepts.md](concepts.md)'s scope table and [beyond-the-gate.md](beyond-the-gate.md), not here.
 
 ```python
-from vsl_langgraph import LangGraphAdapter, gated_node, route_on_denial, DEFAULT_DENIAL_KEY
+from vsl_langgraph import (
+    GateEvaluationError,
+    LangGraphAdapter,
+    gated_node,
+    route_on_denial,
+    DEFAULT_DENIAL_KEY,
+)
 ```
 
 ---
@@ -24,11 +30,14 @@ Returns an async gate. Calling it (`await gate(candidate_input)`):
 
 Same shape, for `Invariant`:
 
-1. Calls `invariant.rule(candidate_input)` (must be `async def`), getting back a `bool`.
-2. If `False`, raises `InvariantViolation` — `reason` includes `invariant.name`, and if `invariant.on_violation` names a `TerminalState`, both `reason` and the exception's `terminal_state_name` field record it.
-3. Otherwise returns `None`.
+1. Calls `invariant.rule(candidate_input)` (must be `async def`), getting back an actual `bool`.
+2. A string, number, `None`, or container raises `TypeError`; results are never coerced to truthiness.
+3. If `False`, raises `InvariantViolation` — `reason` includes `invariant.name`, and if `invariant.on_violation` names a `TerminalState`, both `reason` and the exception's `terminal_state_name` field record it.
+4. Otherwise returns `None`.
 
-Both methods mirror `vsl_core.conformance.reference_adapter.PlainPythonReferenceAdapter` exactly — there's no LangGraph-specific compilation step, because LangGraph has no dedicated guardrail hook for one to target. The gate itself is framework-agnostic; only `gated_node`/`route_on_denial` below are LangGraph-specific.
+`GateEvaluationError` is raised only when a monitor or rule raises an `AutomationDeniedException` itself. Its original exception is available as `__cause__`, and the error propagates rather than being routed as a policy denial. Other monitor/rule exceptions propagate unchanged.
+
+The decision rules and invariant result validation match the candidate core reference adapter. This adapter additionally wraps an evaluator-thrown `AutomationDeniedException` as `GateEvaluationError` so LangGraph does not mistake an evaluation failure for a policy denial. There's no LangGraph-specific compilation step; the gate itself is framework-agnostic, while `gated_node`/`route_on_denial` below provide the LangGraph-specific wiring.
 
 ---
 
@@ -56,6 +65,7 @@ def gated_node(
 **Behavior on call:**
 
 - Calls `await gate(candidate_input_fn(state))`. Catches `AutomationDeniedException` (which `InvariantViolation` subclasses, so both are caught) and returns `{denial_key: exc}` — `node` is never invoked.
+- Evaluation errors are not policy outcomes: invalid invariant results raise `TypeError`, and monitor/rule errors propagate out of the graph invocation instead of following `route_on_denial`. A `GateEvaluationError` preserves an evaluator-raised policy exception as its `__cause__`.
 - Otherwise calls `node(state)`, awaiting the result if it's awaitable, and returns `dict(result) if result else {}`.
 - **F1 pre-commitment** holds by construction: the function does not — cannot — reach the `node(state)` line without `gate(...)` having already completed without raising.
 

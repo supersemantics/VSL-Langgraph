@@ -10,6 +10,7 @@ Every entry below was actually triggered against the real, installed `vsl-langgr
 | Graph run finishes with partial state, nothing in your blocked/allowed node ran | [D](#d-route_on_denial-targeting-a-node-name-that-was-never-add_noded) |
 | `ConformanceError` from `run_conformance_suite` | [E](#e-conformanceerror-from-a-broken-adapter) |
 | A `PreNode` always denies even though your monitor looks "confident" | [F](#f-gamma_hat-mistaken-for-a-0-1-confidence-score) |
+| An Invariant rule returned a truthy non-boolean value, or a validation error skipped the denial route | [G](#g-invariant-rule-returns-a-non-boolean) |
 
 ---
 
@@ -114,12 +115,35 @@ ConformanceError: BrokenAdapter.compile_pre_node did not return a callable gate 
 
 **Fix:** pick a `gamma_hat` scale that's meaningfully compared against your `gamma_threshold` — either rescale a true 0-1 confidence score so "confident" clears the threshold, or set `gamma_threshold` to something reachable on your actual scale, rather than assuming the default `1.1` fits every monitor.
 
+The candidate core also validates `gamma_threshold` at construction: it must be finite and greater than `1`. Migrate any thresholds at or below `1` before upgrading; `PreNode` construction raises `ValueError` for them.
+
 **Reproduced:**
 ```
 ROBUST_GAMMA_DEFAULT_THRESHOLD = 1.1
 GammaEstimate(gamma_hat=0.95).sufficient() = False  <- '95% confident' still FAILS, Gamma isn't a probability
 GammaEstimate(gamma_hat=1.5).sufficient() = True
 ```
+
+---
+
+## G: Invariant rule returns a non-boolean
+
+Invariant rules must return the actual `bool` values `True` or `False`. A
+string such as `"false"`, an integer such as `0` or `1`, `None`, or any
+container raises `TypeError`; the adapter never converts a truthy/falsy
+result with `bool()`.
+
+This is a validation error, not a policy denial. The guarded node does not
+run, but `gated_node` does not place the error in `denial_key`, and
+`route_on_denial` is not called. The LangGraph invocation raises the original
+`TypeError`. Likewise, errors raised by a monitor or rule propagate instead
+of being routed. If an evaluator itself raises `AutomationDeniedException`,
+the adapter raises `GateEvaluationError` chained from that exception so the
+evaluation failure cannot masquerade as an ordinary denial.
+
+**Migration:** change rules that return `"true"`/`"false"`, `0`/`1`,
+`None`, or a collection to return explicit `True` or `False`. Do not add a
+`bool()` conversion around the rule result; that would erase invalid output.
 
 ---
 
