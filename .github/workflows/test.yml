@@ -37,4 +37,6 @@ jobs:
           test "$(git -C VSL-Core rev-parse HEAD)" = "1511d719c566736150ca008dcb437249256c6090"
           python -c 'import importlib.metadata as m; from pathlib import Path; import vsl_core; from vsl_core.spec import build_spec; expected = Path("VSL-Core/src/vsl_core/__init__.py").resolve(); actual = Path(vsl_core.__file__).resolve(); version = m.version("super-semantics-vsl"); assert actual == expected, (actual, expected); assert version == "0.5.0"; assert callable(build_spec); print("vsl_core=" + str(actual) + "; distribution=" + version)'
       - name: Run adapter tests
+        env:
+          VSL_CORE_PR18: ${{ matrix.core == 'pr18' }}
         run: python -m pytest -q
