@@ -15,7 +15,7 @@ from vsl_core.constructs import Invariant, TerminalState
 from vsl_core.exceptions import InvariantViolation
 from vsl_core.governance import GovernanceAuthority, request_re_enablement
 from vsl_core.identity import Evidence, IdentityKey, Instance
-from vsl_core.ledger import LedgerEntryType, VerbaLedger
+from vsl_core.ledger import Enforcement, LedgerEntryType, VerbaLedger
 from vsl_langgraph import LangGraphAdapter, gated_node, route_on_denial
 
 # 1. CONSTRUCT
@@ -25,8 +25,20 @@ governance_halt = TerminalState(
     entry_conditions=("invariant_violated",),
 )
 
+ledger = VerbaLedger()
+identity_key = IdentityKey.generate("refund-agent")
+instance = Instance.new(identity_key=identity_key)
+
 async def eligible_for_refund(state: dict) -> bool:
-    return state["order"]["eligible"]
+    allowed = state["order"]["eligible"]
+    ledger.write_gate_decision(
+        identity_key=str(identity_key),
+        primitive_name="refund-eligibility",
+        allowed=allowed,
+        decision_id=state["decision_id"],
+        instance_id=instance.instance_id,
+    )
+    return allowed
 
 refund_invariant = Invariant(
     name="refund-eligibility",
@@ -38,17 +50,20 @@ refund_invariant = Invariant(
 # 2. COMPILE
 gate = LangGraphAdapter().compile_invariant(refund_invariant)
 
-ledger = VerbaLedger()
-identity_key = IdentityKey.generate("refund-agent")
-instance = Instance.new(identity_key=identity_key)
-
 class RefundState(TypedDict, total=False):
     order: dict
+    decision_id: str
     refunded: bool
     vsl_denial: Any
     ledger_entry_id: str
 
 def issue_refund(state: RefundState) -> dict:
+    ledger.write_action(
+        identity_key=str(identity_key),
+        action_name="issue_refund",
+        decision_id=state["decision_id"],
+        instance_id=instance.instance_id,
+    )
     return {"refunded": True}
 
 async def governance_halt_node(state: RefundState) -> dict:
@@ -59,6 +74,7 @@ async def governance_halt_node(state: RefundState) -> dict:
         LedgerEntryType.TERMINAL,
         identity_key=str(identity_key),
         instance_id=instance.instance_id,
+        decision_id=state["decision_id"],
         payload={"reason": denial.reason, "terminal_state": denial.terminal_state_name},
     )
     return {"ledger_entry_id": entry.entry_id}
@@ -77,17 +93,26 @@ graph.add_edge("governance_halt", END)
 app = graph.compile()
 ```
 
-Eligible order — passes straight through, nothing to log:
+Eligible order — passes straight through, recording the gate and action under one ledger scope:
 ```python
->>> await app.ainvoke({"order": {"eligible": True}})
-{'order': {'eligible': True}, 'refunded': True}
+>>> await app.ainvoke({"order": {"eligible": True}, "decision_id": "refund-allow"})
+{'order': {'eligible': True}, 'decision_id': 'refund-allow', 'refunded': True}
 ```
 
 Ineligible order — `Invariant` violates, `governance_halt` node writes the `TERMINAL` entry:
 ```python
->>> result = await app.ainvoke({"order": {"eligible": False}})
+>>> result = await app.ainvoke({"order": {"eligible": False}, "decision_id": "refund-deny"})
 >>> result
-{'order': {'eligible': False}, 'vsl_denial': InvariantViolation(reason="Invariant 'refund-eligibility' violated -- entering terminal state 'governance_halt'", identity_key='vsl-langgraph', instance_id=None, timestamp=..., invariant_name='refund-eligibility', terminal_state_name='governance_halt'), 'ledger_entry_id': '9f41e913-ef70-4bf7-977e-b9e1aba773c4'}
+{'order': {'eligible': False}, 'decision_id': 'refund-deny', 'vsl_denial': InvariantViolation(reason="Invariant 'refund-eligibility' violated -- entering terminal state 'governance_halt'", identity_key='vsl-langgraph', instance_id=None, timestamp=..., invariant_name='refund-eligibility', terminal_state_name='governance_halt'), 'ledger_entry_id': '9f41e913-ef70-4bf7-977e-b9e1aba773c4'}
+```
+
+The gate decision and action record share `decision_id`, `identity_key`, and `instance_id`; the denied decision has no action record. The adapter's exception identity (`vsl-langgraph`) is an adapter label, not the ledger's application identity. Here the ledger records are the source for enforcement:
+
+```python
+>>> ledger.enforcement("refund-allow") == Enforcement.BEFORE_ACTION
+True
+>>> ledger.enforcement("refund-deny") == Enforcement.BEFORE_ACTION
+True
 ```
 
 **5. ESCALATE** — later, once a human has reviewed it, outside the graph run entirely:
@@ -172,6 +197,8 @@ checkout_cluster = Cluster(
 # and wire it exactly like any other.
 gate = LangGraphAdapter().compile_invariant(checkout_cluster.invariants[0])
 ```
+
+Derive `ClusterKey` from the current constituent identities as shown; do not copy a derived cluster ID into configuration. If an application persisted a pre-upgrade derived cluster ID for live configuration, recompute it with `ClusterKey.from_constituents`; leave historical ledger entries unchanged.
 
 Wired into a graph the normal way (`book` → `pay` → `checkout_check` (gated) → confirm or block), both scenarios run for real:
 

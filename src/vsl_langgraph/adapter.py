@@ -24,6 +24,17 @@ from vsl_core.exceptions import AutomationDeniedException, InvariantViolation
 
 _DEFAULT_FALLBACK = Fallback()
 
+
+class GateEvaluationError(Exception):
+    """An evaluator raised a policy-denial exception instead of returning a result."""
+
+
+def _require_bool_rule_result(value: Any, invariant_name: str) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"Invariant {invariant_name!r} rule must return a bool, got {value!r}.")
+    return value
+
+
 class LangGraphAdapter:
     def compile_pre_node(self, pre_node: PreNode) -> CompiledGate:
         if pre_node.fallback != _DEFAULT_FALLBACK:
@@ -38,7 +49,12 @@ class LangGraphAdapter:
             )
 
         async def gate(candidate_input: Any) -> None:
-            estimate = await pre_node.monitor(candidate_input)
+            try:
+                estimate = await pre_node.monitor(candidate_input)
+            except AutomationDeniedException as exc:
+                raise GateEvaluationError(
+                    f"Pre-node '{pre_node.name}' monitor raised a policy-denial exception during evaluation."
+                ) from exc
             if not estimate.sufficient(pre_node.gamma_threshold):
                 raise AutomationDeniedException(
                     reason=f"Pre-node '{pre_node.name}' insufficient Gamma",
@@ -49,7 +65,13 @@ class LangGraphAdapter:
 
     def compile_invariant(self, invariant: Invariant) -> CompiledGate:
         async def gate(candidate_input: Any) -> None:
-            holds = await invariant.rule(candidate_input)
+            try:
+                rule_result = await invariant.rule(candidate_input)
+            except AutomationDeniedException as exc:
+                raise GateEvaluationError(
+                    f"Invariant '{invariant.name}' rule raised a policy-denial exception during evaluation."
+                ) from exc
+            holds = _require_bool_rule_result(rule_result, invariant.name)
             if not holds:
                 reason = f"Invariant '{invariant.name}' violated"
                 terminal_state_name = invariant.on_violation.name if invariant.on_violation is not None else None
