@@ -111,3 +111,7 @@ just a fixed topology with LLM-backed gates. `gated_node` doesn't implement
 `PlainPythonReferenceAdapter` either, so this mirrors the reference
 adapter's actual behavior rather than leaving out something `vsl-core`
 itself defines a contract for.
+
+## License
+
+Apache License 2.0. See [LICENSE](https://github.com/supersemantics/VSL-Langgraph/blob/HEAD/LICENSE). Copyright Super Semantics.
