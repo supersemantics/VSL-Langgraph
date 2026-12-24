@@ -10,33 +10,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        core: [published, pr18]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install adapter development dependencies
-        run: python -m pip install -e ".[dev]"
-      - name: Checkout VSL-Core PR #18 head
-        if: matrix.core == 'pr18'
-        uses: actions/checkout@v4
-        with:
-          repository: supersemantics/VSL-Core
-          ref: 1511d719c566736150ca008dcb437249256c6090
-          path: VSL-Core
-      - name: Install VSL-Core PR #18 head
-        if: matrix.core == 'pr18'
-        run: python -m pip install --no-deps -e VSL-Core
-      - name: Verify the candidate core checkout is installed
-        if: matrix.core == 'pr18'
-        run: |
-          test "$(git -C VSL-Core rev-parse HEAD)" = "1511d719c566736150ca008dcb437249256c6090"
-          python -c 'import importlib.metadata as m; from pathlib import Path; import vsl_core; from vsl_core.spec import build_spec; expected = Path("VSL-Core/src/vsl_core/__init__.py").resolve(); actual = Path(vsl_core.__file__).resolve(); version = m.version("super-semantics-vsl"); assert actual == expected, (actual, expected); assert version == "0.5.0"; assert callable(build_spec); print("vsl_core=" + str(actual) + "; distribution=" + version)'
-      - name: Run adapter tests
-        env:
-          VSL_CORE_PR18: ${{ matrix.core == 'pr18' }}
-        run: python -m pytest -q
+      - run: python -m pip install -e ".[dev]"
+      - run: python -m pytest -q

@@ -5,9 +5,9 @@ A checklist for writing or reviewing `vsl-langgraph` code — scannable while yo
 ## Writing a `PreNode`/`Invariant`
 
 - **DO** write `monitor`/`rule` as `async def`, never plain `def`. A sync function breaks with `TypeError: object ... can't be used in 'await' expression`. → [troubleshooting.md#a](troubleshooting.md#a-sync-monitor-or-rule-instead-of-async-typeerror-on-await)
-- **DO** return an actual `bool` from every Invariant rule. Truthy strings, integers, `None`, and containers are invalid and raise `TypeError`; they are not coerced into allow/deny decisions. → [troubleshooting.md#g](troubleshooting.md#g-invariant-rule-returns-a-non-boolean)
+- **DO** return an actual `bool` (or NumPy's) from every Invariant rule. Truthy strings, integers, `None`, and containers are invalid and raise `TypeError`; they are not coerced into allow/deny decisions. → [troubleshooting.md#g](troubleshooting.md#g-invariant-rule-returns-a-non-boolean)
 - **DON'T** treat `GammaEstimate.gamma_hat` as a 0-1 confidence score. It's compared directly against `gamma_threshold` (default `1.1`) — a monitor returning `0.95` meaning "95% confident" always fails. → [troubleshooting.md#f](troubleshooting.md#f-gamma_hat-mistaken-for-a-0-1-confidence-score)
-- **DO** record the side effect with `write_action()` next to each gate's `write_gate_decision()`, using the same `decision_id`, `identity_key`, and `instance_id`, so `ledger.enforcement(decision_id)` can show the gate held before it. **DON'T** pass `assurance_basis`: vsl-core 0.4 ignores it and warns. → [concepts.md](concepts.md#glossary)
+- **DO** record the side effect with `write_action()` next to each gate's `write_gate_decision()`, using the same `decision_id` and `identity_key`, so `ledger.enforcement(decision_id)` can show the gate held before it. **DON'T** pass `assurance_basis`: vsl-core 0.4 ignores it and warns. → [concepts.md](concepts.md#glossary)
 - **DO** reach for `Invariant` on irreversibility boundaries (refund, delete, transfer — can't be cleanly undone) and `PreNode` on soft, threshold-based checks. Not the reverse. → [concepts.md](concepts.md#which-gate-for-which-langgraph-node)
 - **DO** give every `PreNode`/`Invariant` a real, specific `name` — it ends up in the raised exception's `reason` string and in any ledger entries you write, and is how you'll actually distinguish denials when reading logs.
 

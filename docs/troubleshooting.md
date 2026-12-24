@@ -115,7 +115,7 @@ ConformanceError: BrokenAdapter.compile_pre_node did not return a callable gate 
 
 **Fix:** pick a `gamma_hat` scale that's meaningfully compared against your `gamma_threshold` — either rescale a true 0-1 confidence score so "confident" clears the threshold, or set `gamma_threshold` to something reachable on your actual scale, rather than assuming the default `1.1` fits every monitor.
 
-The candidate core also validates `gamma_threshold` at construction: it must be finite and greater than `1`. Migrate any thresholds at or below `1` before upgrading; `PreNode` construction raises `ValueError` for them.
+vsl-core 0.6 also validates `gamma_threshold` at construction: it must be finite and greater than `1`. Migrate any thresholds at or below `1` before upgrading; `PreNode` construction raises `ValueError` for them.
 
 **Reproduced:**
 ```
@@ -128,7 +128,7 @@ GammaEstimate(gamma_hat=1.5).sufficient() = True
 
 ## G: Invariant rule returns a non-boolean
 
-Invariant rules must return the actual `bool` values `True` or `False`. A
+Invariant rules must return `True` or `False` (NumPy's count too). A
 string such as `"false"`, an integer such as `0` or `1`, `None`, or any
 container raises `TypeError`; the adapter never converts a truthy/falsy
 result with `bool()`.

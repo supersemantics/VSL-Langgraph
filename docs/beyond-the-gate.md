@@ -106,7 +106,7 @@ Ineligible order — `Invariant` violates, `governance_halt` node writes the `TE
 {'order': {'eligible': False}, 'decision_id': 'refund-deny', 'vsl_denial': InvariantViolation(reason="Invariant 'refund-eligibility' violated -- entering terminal state 'governance_halt'", identity_key='vsl-langgraph', instance_id=None, timestamp=..., invariant_name='refund-eligibility', terminal_state_name='governance_halt'), 'ledger_entry_id': '9f41e913-ef70-4bf7-977e-b9e1aba773c4'}
 ```
 
-The gate decision and action record share `decision_id`, `identity_key`, and `instance_id`; the denied decision has no action record. The adapter's exception identity (`vsl-langgraph`) is an adapter label, not the ledger's application identity. Here the ledger records are the source for enforcement:
+The gate decision and action record share `decision_id` and `identity_key`; the denied decision has no action record. The adapter's exception identity (`vsl-langgraph`) is an adapter label, not the ledger's application identity. Here the ledger records are the source for enforcement:
 
 ```python
 >>> ledger.enforcement("refund-allow") == Enforcement.BEFORE_ACTION
@@ -198,7 +198,7 @@ checkout_cluster = Cluster(
 gate = LangGraphAdapter().compile_invariant(checkout_cluster.invariants[0])
 ```
 
-Derive `ClusterKey` from the current constituent identities as shown; do not copy a derived cluster ID into configuration. If an application persisted a pre-upgrade derived cluster ID for live configuration, recompute it with `ClusterKey.from_constituents`; leave historical ledger entries unchanged.
+Derive `ClusterKey` from the current constituent identities as shown; do not copy a derived cluster ID into configuration. Existing keys stay the same in vsl-core 0.6, unless an identity contains `|`.
 
 Wired into a graph the normal way (`book` → `pay` → `checkout_check` (gated) → confirm or block), both scenarios run for real:
 

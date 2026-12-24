@@ -37,7 +37,7 @@ Same shape, for `Invariant`:
 
 `GateEvaluationError` is raised only when a monitor or rule raises an `AutomationDeniedException` itself. Its original exception is available as `__cause__`, and the error propagates rather than being routed as a policy denial. Other monitor/rule exceptions propagate unchanged.
 
-The decision rules and invariant result validation match the candidate core reference adapter. This adapter additionally wraps an evaluator-thrown `AutomationDeniedException` as `GateEvaluationError` so LangGraph does not mistake an evaluation failure for a policy denial. There's no LangGraph-specific compilation step; the gate itself is framework-agnostic, while `gated_node`/`route_on_denial` below provide the LangGraph-specific wiring.
+The decision rules and invariant result validation match vsl-core's reference adapter. This adapter additionally wraps an evaluator-thrown `AutomationDeniedException` as `GateEvaluationError` so LangGraph does not mistake an evaluation failure for a policy denial. There's no LangGraph-specific compilation step; the gate itself is framework-agnostic, while `gated_node`/`route_on_denial` below provide the LangGraph-specific wiring.
 
 ---
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 import warnings
 from typing import Any, Callable
 
+from vsl_core import require_bool
 from vsl_core.constructs import Fallback, Invariant, PreNode
 from vsl_core.conformance.protocol import CompiledGate
 from vsl_core.exceptions import AutomationDeniedException, InvariantViolation
@@ -27,12 +28,6 @@ _DEFAULT_FALLBACK = Fallback()
 
 class GateEvaluationError(Exception):
     """An evaluator raised a policy-denial exception instead of returning a result."""
-
-
-def _require_bool_rule_result(value: Any, invariant_name: str) -> bool:
-    if not isinstance(value, bool):
-        raise TypeError(f"Invariant {invariant_name!r} rule must return a bool, got {value!r}.")
-    return value
 
 
 class LangGraphAdapter:
@@ -71,7 +66,7 @@ class LangGraphAdapter:
                 raise GateEvaluationError(
                     f"Invariant '{invariant.name}' rule raised a policy-denial exception during evaluation."
                 ) from exc
-            holds = _require_bool_rule_result(rule_result, invariant.name)
+            holds = require_bool(rule_result, f"Invariant {invariant.name!r} rule")
             if not holds:
                 reason = f"Invariant '{invariant.name}' violated"
                 terminal_state_name = invariant.on_violation.name if invariant.on_violation is not None else None

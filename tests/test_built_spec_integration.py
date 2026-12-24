@@ -1,4 +1,3 @@
-import os
 from typing import Any, TypedDict
 
 import pytest
@@ -152,10 +151,6 @@ async def test_built_spec_compilation_records_matching_gate_and_action_scope(all
         assert denial.terminal_state_name == "blocked"
 
 
-@pytest.mark.skipif(
-    os.environ.get("VSL_CORE_PR18") != "true",
-    reason="This invalid-result behavior is added by the PR #18 candidate, not the published core.",
-)
 async def test_built_spec_invalid_rule_result_does_not_record_or_run_action():
     async def invalid_rule(_candidate):
         return 1
